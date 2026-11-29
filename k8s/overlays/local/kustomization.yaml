@@ -1,0 +1,4 @@
+kind: Kustomization
+namespace: lovely-dearly
+resources:
+  - ../../base
