@@ -14,8 +14,8 @@ WORKDIR /app
 
 RUN apk add --no-cache curl
 
-RUN addgroup -S spring && adduser -S spring -G spring
-USER spring:spring
+RUN addgroup -S spring && adduser -S spring -G spring -u 10001
+USER 10001
 
 COPY --from=build /app/target/online-store-api-0.0.1-SNAPSHOT.jar app.jar
 
