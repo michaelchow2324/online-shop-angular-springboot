@@ -34,12 +34,12 @@ RUN npm ci --omit=dev
 FROM node:20.20.2-alpine
 WORKDIR /app
 
-RUN addgroup -S web && adduser -S web -G web
+RUN addgroup -S web && adduser -S web -G web -u 10001
 
 COPY --from=build /app/dist/multikart-frontend ./dist/multikart-frontend
 COPY --from=prod-deps /app/node_modules ./node_modules
 
-USER web
+USER 10001
 
 ENV NODE_ENV=production
 ENV PORT=4000
