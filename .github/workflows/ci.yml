@@ -17,7 +17,9 @@ jobs:
           cache: maven
       - name: Test
         working-directory: backend/online-store-api
-        run: ./mvnw -B verify
+        run: |
+          chmod +x mvnw
+          ./mvnw -B verify
 
   frontend:
     runs-on: ubuntu-latest
