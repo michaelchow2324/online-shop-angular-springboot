@@ -49,3 +49,31 @@ jobs:
           grep -q "ghcr.io/.*/lovely-dearly-frontend:${GITHUB_SHA}" /tmp/rendered.yaml
           ! grep -q "REPLACE_SHA" /tmp/rendered.yaml
           ! grep -q "latest" /tmp/rendered.yaml
+          
+  images:
+    needs: [backend, frontend, manifests]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend/online-store-api
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/online-store-api:${{ github.sha }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend/my-website
+          push: true
+          build-args: |
+            SITE_URL=http://localhost:8080
+            STORAGE_PUBLIC_BASE_URL=http://localhost:9000/online-store-bucket/
+          tags: ghcr.io/${{ github.repository_owner }}/lovely-dearly-frontend:${{ github.sha }}
