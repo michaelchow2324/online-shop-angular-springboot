@@ -38,6 +38,8 @@ deploy/.env.prod.*
 **/application-dev.properties
 **/application-local.properties
 **/application-secret.properties
+# Test defaults are safe to commit (no real secrets)
+!**/src/test/resources/application.properties
 # Keep safe committed stubs + templates:
 #   application-prod.properties, application-staging.properties
 #   application*.properties.template
