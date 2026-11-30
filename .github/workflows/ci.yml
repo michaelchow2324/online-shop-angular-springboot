@@ -77,3 +77,75 @@ jobs:
             SITE_URL=http://localhost:8080
             STORAGE_PUBLIC_BASE_URL=http://localhost:9000/online-store-bucket/
           tags: ghcr.io/${{ github.repository_owner }}/lovely-dearly-frontend:${{ github.sha }}
+    
+  smoke:
+    needs: [backend, frontend, manifests]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kind
+        uses: helm/kind-action@v1
+        with:
+          # helm/kind-action creates a cluster; we only want the kind binary here
+          install_only: true
+
+      - uses: azure/setup-kubectl@v4
+
+      - name: Create kind cluster
+        run: kind create cluster --config k8s/kind/cluster.yaml
+
+      - name: Install ingress-nginx (kind provider)
+        run: |
+          kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+          kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
+
+      - name: Build lab images
+        run: |
+          docker build -t online-store-api:lab backend/online-store-api
+          docker build \
+            --build-arg SITE_URL=http://localhost:8080 \
+            --build-arg STORAGE_PUBLIC_BASE_URL=http://localhost:9000/online-store-bucket/ \
+            -t lovely-dearly-frontend:lab \
+            frontend/my-website
+
+      - name: Load images into kind
+        run: |
+          kind load docker-image online-store-api:lab --name lovely-dearly
+          kind load docker-image lovely-dearly-frontend:lab --name lovely-dearly
+          docker exec lovely-dearly-control-plane crictl images | grep -E 'online-store-api|lovely-dearly-frontend'
+
+      - name: Namespace + Secret (same keys as B5)
+        run: |
+          kubectl apply -f k8s/base/namespace.yaml
+          kubectl -n lovely-dearly create secret generic lovely-dearly-secrets \
+            --from-literal=SPRING_DATASOURCE_PASSWORD=storepass \
+            --from-literal=POSTGRES_PASSWORD=storepass \
+            --from-literal=APP_JWT_SECRET=lab-only-change-me-use-a-long-secret!! \
+            --from-literal=STRIPE_SECRET_KEY=sk_test_replace_me \
+            --from-literal=STRIPE_WEBHOOK_SECRET=whsec_replace_me \
+            --from-literal=STORAGE_MINIO_ACCESS_KEY=minioadmin \
+            --from-literal=STORAGE_MINIO_SECRET_KEY=minioadmin
+
+      - name: Apply local overlay
+        run: kubectl apply -k k8s/overlays/local
+
+      - name: Wait for backend Ready
+        run: kubectl -n lovely-dearly rollout status deployment/backend --timeout=300s
+
+      - name: Health check via port-forward
+        run: |
+          kubectl -n lovely-dearly port-forward svc/backend 18080:8080 &
+          PF_PID=$!
+          trap 'kill $PF_PID' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18080/actuator/health | tee /tmp/health.json | grep -q '"status":"UP"'; then
+              echo "health OK"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "health not UP:"
+          cat /tmp/health.json || true
+          exit 1
