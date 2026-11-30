@@ -29,6 +29,8 @@ k8s/
     secret.example.yaml      # key names only — do not apply; do not commit real values
     db-service.yaml          # headless Service `db`
     db-statefulset.yaml      # Postgres StatefulSet `db` → pod `db-0` + PVC
+    db-backup-cronjob.yaml   # pg_dump CronJob + backup PVC
+    db-backup-check-pod.yaml # one-off helper to copy a dump out (not in kustomization)
     minio.yaml               # lab object storage (not prod)
     backend.yaml             # API Deployment + Service
     frontend.yaml            # storefront Deployment + Service
@@ -136,6 +138,43 @@ kubectl -n lovely-dearly rollout restart deployment/backend
 # Config change without rebuilding the image
 kubectl -n lovely-dearly edit configmap lovely-dearly-config
 kubectl -n lovely-dearly rollout restart deployment/backend
+```
+
+## Backup (lab)
+
+CronJob `db-backup` runs `pg_dump` into PVC `db-backup` (gzip at `/backup/storedb.sql.gz`). Run one Job now instead of waiting for the schedule:
+
+```powershell
+kubectl -n lovely-dearly create job db-backup-now --from=cronjob/db-backup
+kubectl -n lovely-dearly wait --for=condition=complete job/db-backup-now --timeout=120s
+```
+
+Copy the dump to the Windows host via a helper pod that mounts the same PVC (PowerShell often breaks `kubectl run --overrides`, so use the yaml):
+
+```powershell
+kubectl apply -f k8s/base/db-backup-check-pod.yaml
+kubectl -n lovely-dearly wait --for=condition=Ready pod/db-backup-check --timeout=60s
+kubectl -n lovely-dearly cp db-backup-check:/backup/storedb.sql.gz .\storedb-lab.sql.gz
+kubectl -n lovely-dearly delete pod db-backup-check
+```
+
+Do not commit `storedb-lab.sql.gz`.
+
+## Restore
+
+A dump you have never restored is not a backup story. Restore into a second database so you do not overwrite live `storedb`.
+
+```powershell
+kubectl -n lovely-dearly exec db-0 -- psql -U store -d postgres -c "CREATE DATABASE storedb_restore;"
+kubectl -n lovely-dearly cp .\storedb-lab.sql.gz db-0:/tmp/storedb.sql.gz
+kubectl -n lovely-dearly exec db-0 -- sh -c "gunzip -c /tmp/storedb.sql.gz | psql -U store -d storedb_restore"
+kubectl -n lovely-dearly exec db-0 -- psql -U store -d storedb_restore -c "\dt"
+```
+
+`\dt` should list shop tables (for example `shop_order`) and the Flyway history table. Drop the proof database when finished:
+
+```powershell
+kubectl -n lovely-dearly exec db-0 -- psql -U store -d postgres -c "DROP DATABASE storedb_restore;"
 ```
 
 ## Tear down
