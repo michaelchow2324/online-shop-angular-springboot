@@ -5,6 +5,7 @@ resources:
   - configmap.yaml
   - db-service.yaml
   - db-statefulset.yaml
+  - db-backup-cronjob.yaml
   - minio.yaml
   - backend.yaml
   - frontend.yaml

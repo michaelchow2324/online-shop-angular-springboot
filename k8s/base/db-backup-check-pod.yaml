@@ -1,0 +1,20 @@
+# One-off helper. Do not add to kustomization.yaml.
+# kubectl -n lovely-dearly apply -f k8s/base/db-backup-check-pod.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db-backup-check
+  namespace: lovely-dearly
+spec:
+  restartPolicy: Never
+  containers:
+    - name: db-backup-check
+      image: postgres:15.20-alpine
+      command: ["sleep", "300"]
+      volumeMounts:
+        - name: backup
+          mountPath: /backup
+  volumes:
+    - name: backup
+      persistentVolumeClaim:
+        claimName: db-backup
