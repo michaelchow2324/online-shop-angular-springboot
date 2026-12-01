@@ -44,15 +44,49 @@ Locally, Postgres, MinIO, and Mailhog run in Docker; the API and Angular app run
 | Payments | Stripe Checkout + Refunds |
 | Data | PostgreSQL 15, Flyway |
 | Storage | MinIO (local) / Cloudflare R2 (prod) |
-| Infra | Docker Compose, Caddy, Hetzner VPS |
+| Infra | Docker Compose, Caddy, Hetzner VPS; kind + Kustomize lab |
+| CI | GitHub Actions → tests, SHA-tagged GHCR images, manifest render |
 
 ## Layout
 
 ```text
 ├── frontend/my-website/       Angular storefront + SSR
 ├── backend/online-store-api/  Spring Boot API, Flyway, tests
-└── deploy/                    Production Compose
+├── deploy/                    Production Compose (Hetzner) + lab Compose
+├── k8s/                       kind lab: base manifests + local/ci overlays
+└── .github/workflows/ci.yml   PR verify + main image push + kind smoke
 ```
+
+## Kubernetes reliability lab (work packages A–E)
+
+Production remains **Caddy + Compose on Hetzner**. The `k8s/` tree is a **local kind lab** (namespace / cluster `lovely-dearly`) used to practice packaging, probes, StatefulSet Postgres, CI, and rollback — not a public cluster.
+
+**Implemented**
+
+| Package | What is in git |
+|---|---|
+| **A** | Multi-stage, pinned, non-root images (`online-store-api:lab`, `lovely-dearly-frontend:lab`); lab Compose with service DNS (`db`, `backend`, `frontend`) |
+| **B** | kind cluster + Ingress; Deployments / Services / ConfigMap / Secret pattern; path routing `/` → frontend, `/api` + `/actuator` → backend |
+| **C** | Actuator probe groups; startup / liveness / readiness on the backend; CPU/memory requests and limits |
+| **D** | Postgres `StatefulSet` `db` + PVC; Flyway on API startup (safe with **2** backend replicas); `db-backup` CronJob + documented restore in [`k8s/README.md`](k8s/README.md) |
+| **E** | CI: `./mvnw verify`, frontend `npm run build`, `kubectl kustomize` CI overlay with **commit SHA** tags (not `latest`); main pushes images to GHCR; optional kind smoke + `rollout undo` / pin-previous-SHA rollback practice |
+
+**Not yet (F–H):** richer overlays for other environments, Prometheus/Grafana dashboards, recorded failure-demo transcripts in the README.
+
+**Request path (kind)**
+
+```text
+Browser  http://localhost:8080
+  → kind port map → Ingress (nginx) :80
+       → Service/frontend → frontend pod :4000     /
+       → Service/backend  → backend pod  :8080     /api, /actuator
+              → Service/db    → db-0 (StatefulSet) :5432
+              → Service/minio → minio (lab object storage only)
+```
+
+**How to run the lab:** full ordered commands are in [`k8s/README.md`](k8s/README.md) (build `:lab` images → `kind create` → load images → create Secret → `kubectl apply -k k8s/overlays/local`). Lab Compose: `deploy/docker-compose.lab.yml` (stop it before kind — both want host **8080**).
+
+**CI honesty:** PR jobs prove tests + build + SHA-tagged manifests. The `images` job pushes GHCR tags on `main` only. Kind smoke loads local `:lab` images (`imagePullPolicy: Never`); pulling private GHCR tags into kind needs a pull secret (later overlay work). Rollback on kind: `kubectl rollout undo deployment/backend` (or reload `:lab`).
 
 ## Run locally
 

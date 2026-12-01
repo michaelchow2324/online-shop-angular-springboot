@@ -4,6 +4,8 @@ Local Kubernetes for **Lovely Dearly**: namespace `lovely-dearly`, cluster name 
 
 Production stays Caddy + Compose on the VPS. This folder is the kind lab only.
 
+**Status (work packages A–E):** hardened `:lab` images and lab Compose (A); base manifests + Ingress on kind (B); Actuator probes + resources (C); Postgres StatefulSet, PVC survival, backup/restore, 2 API replicas with Flyway lock (D); GitHub Actions verify + SHA-tagged GHCR push + kind smoke / rollback practice (E). Overlays beyond local/ci, observability, and recorded failure demos are F–H. Interviewer overview: root [`README.md`](../README.md) § *Kubernetes reliability lab*.
+
 ## Prerequisites
 
 - Docker Desktop running (do **not** enable Docker Desktop’s built-in Kubernetes)
@@ -36,7 +38,8 @@ k8s/
     frontend.yaml            # storefront Deployment + Service
     ingress.yaml             # /, /api, /actuator
     kustomization.yaml
-  overlays/local/            # points at base so `kubectl apply -k` works
+  overlays/local/            # kind lab: :lab images, imagePullPolicy Never
+  overlays/ci/               # GHCR names; newTag REPLACE_SHA (CI substitutes commit)
 ```
 
 ## Start the lab (in order)
