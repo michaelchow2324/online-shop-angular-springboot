@@ -237,20 +237,34 @@ public class AdminCategoryServiceImpl implements AdminCategoryService {
         return null;
     }
 
+    /**
+     * Removes category media rows and storage objects.
+     * Must clear {@code category.image_media_id} and flush deletes before inserting a new
+     * primary row — otherwise Postgres rejects the insert on {@code ux_media_entity_primary}
+     * (Hibernate can flush INSERT before DELETE in the same transaction), or the FK
+     * {@code fk_category_image_media} blocks the delete.
+     */
     private void clearCategoryMedia(Category category) {
+        Long previousImageId = category.getImageMediaId();
+        if (previousImageId != null) {
+            category.setImageMediaId(null);
+            categoryRepository.saveAndFlush(category);
+        }
+
         List<Media> existing = mediaRepository.findByEntityTypeAndEntityIdOrderByIsPrimaryDescIdAsc(
                 ENTITY_TYPE, category.getId());
         for (Media media : existing) {
             storageService.delete(media.getStorageKey());
             mediaRepository.delete(media);
         }
-        if (category.getImageMediaId() != null && existing.isEmpty()) {
-            mediaRepository.findById(category.getImageMediaId()).ifPresent(media -> {
+        if (previousImageId != null
+                && existing.stream().noneMatch(media -> previousImageId.equals(media.getId()))) {
+            mediaRepository.findById(previousImageId).ifPresent(media -> {
                 storageService.delete(media.getStorageKey());
                 mediaRepository.delete(media);
             });
         }
-        category.setImageMediaId(null);
+        mediaRepository.flush();
     }
 
     private Category requireCategory(Long id) {
