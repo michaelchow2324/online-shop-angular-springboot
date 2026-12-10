@@ -3,6 +3,7 @@ package com.yourstore.online_store_api.product;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -52,4 +53,12 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
     // Page is a Spring Data interface. It contains the List of products for the current page, total number of products, total pages, etc. The caller can use this info to implement pagination in the frontend.
     Page<Product> findByActiveTrue(Pageable pageable); // find all active products
     Page<Product> findByCategoriesSlugAndActiveTrue(String slug, Pageable pageable);
+
+    @Modifying(clearAutomatically = true)
+    @Query("""
+            UPDATE Product p
+            SET p.stockQuantity = p.stockQuantity - :qty
+            WHERE p.id = :id AND p.stockQuantity >= :qty
+            """)
+    int decrementStockIfAvailable(@Param("id") Long id, @Param("qty") int qty);
 }

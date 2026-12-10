@@ -70,6 +70,9 @@ public class Product {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Column(name = "stock_quantity", nullable = false)
+    private int stockQuantity = 100; // default value
+
     
     // Use a List when order matters, duplicates are allowed, or you need index-based access. 
     // Use a Set when you want unique items and fast membership checks, and order usually does not matter.
